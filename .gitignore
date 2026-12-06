@@ -54,3 +54,7 @@ tests/e2e/memleaks/.logs/
 # fixture build output
 tests/fixtures/**/dist/
 *.tsbuildinfo
+
+# VisualCI
+graphics-out/
+visualci-out/

@@ -1,0 +1,54 @@
+# Renders every graphics test case once from this commit's build (the same
+# runner as the graphics tests, with this build as both golden and test page,
+# and KEEP_OUT_DIR so each case's screenshot is kept), at devicePixelRatio 1
+# and 2, and sends the screenshots to VisualCI. VisualCI compares them with
+# the approved ones and shows each PR's changed charts for review:
+# https://app.visualci.com/visualcihq/lightweight-charts
+name: VisualCI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: visualci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  graphics:
+    name: Graphics screenshots
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Render every graphics test case
+        env:
+          NO_SANDBOX: 'true'
+          KEEP_OUT_DIR: 'true'
+          CMP_OUT_DIR: graphics-out
+        run: |
+          for dpr in 1.0 2.0; do
+            DEVICE_PIXEL_RATIO=$dpr pnpm exec esno ./tests/e2e/graphics/runner.ts \
+              ./dist/lightweight-charts.standalone.development.js \
+              ./dist/lightweight-charts.standalone.development.js
+          done
+      - name: Collect the screenshots
+        if: ${{ !cancelled() }}
+        run: visualci/collect.sh
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
