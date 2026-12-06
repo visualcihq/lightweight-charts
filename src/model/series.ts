@@ -72,7 +72,7 @@ function extractPrimitivePaneViews(
 }
 
 function primitivePaneViewsExtractor(wrapper: SeriesPrimitiveWrapper): readonly ISeriesPrimitivePaneViewWrapper[] {
-	return wrapper.allPaneViews();
+	return wrapper.paneViews();
 }
 function primitivePricePaneViewsExtractor(wrapper: SeriesPrimitiveWrapper): readonly ISeriesPrimitivePaneViewWrapper[] {
 	return wrapper.priceAxisPaneViews();
