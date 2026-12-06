@@ -1,7 +1,7 @@
 # Renders every graphics test case once from this commit's build (the same
 # runner as the graphics tests, with this build as both golden and test page,
 # and KEEP_OUT_DIR so each case's screenshot is kept), at devicePixelRatio 1
-# and 2, and sends the screenshots to VisualCI. VisualCI compares them with
+# and 2 in parallel jobs, and sends the screenshots to one VisualCI build. VisualCI compares them with
 # the approved ones and shows each PR's changed charts for review:
 # https://app.visualci.com/visualcihq/lightweight-charts
 name: VisualCI
@@ -21,12 +21,17 @@ permissions:
 
 jobs:
   graphics:
-    name: Graphics screenshots
+    name: Graphics screenshots (devicePixelRatio ${{ matrix.dpr }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        dpr: ['1.0', '2.0']
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -38,12 +43,11 @@ jobs:
           NO_SANDBOX: 'true'
           KEEP_OUT_DIR: 'true'
           CMP_OUT_DIR: graphics-out
-        run: |
-          for dpr in 1.0 2.0; do
-            DEVICE_PIXEL_RATIO=$dpr pnpm exec esno ./tests/e2e/graphics/runner.ts \
-              ./dist/lightweight-charts.standalone.development.js \
-              ./dist/lightweight-charts.standalone.development.js
-          done
+          DEVICE_PIXEL_RATIO: ${{ matrix.dpr }}
+        run: >-
+          pnpm exec esno ./tests/e2e/graphics/runner.ts
+          ./dist/lightweight-charts.standalone.development.js
+          ./dist/lightweight-charts.standalone.development.js
       - name: Collect the screenshots
         if: ${{ !cancelled() }}
         run: visualci/collect.sh
@@ -51,4 +55,20 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           token: ${{ secrets.VISUALCI_TOKEN }}
+          finalize: false
           upload: visualci-out
+
+  visualci:
+    name: VisualCI
+    needs: graphics
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          finalize-only: true
